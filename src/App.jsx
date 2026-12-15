@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Camera, CameraOff, Volume2, VolumeX, X } from 'lucide-react'
 import CameraMirror from './components/CameraMirror.jsx'
 import Home from './components/Home.jsx'
@@ -35,14 +35,20 @@ const to12h = (hhmm) => {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`
 }
 
-const ACTIVITIES = [
+const DEFAULT_EVENTS = [
   { at: '08:30', title: 'Morning stand-up' },
   { at: '11:00', title: 'Project meeting' },
   { at: '13:00', title: 'Lunch break' },
   { at: '15:30', title: 'Study group' },
   { at: '18:00', title: 'Gym session' },
   { at: '20:00', title: 'Dinner' },
-].map((a) => ({ ...a, minutes: toMinutes(a.at), label: to12h(a.at) }))
+]
+
+// Sort by time and add the numeric `minutes` and display `label` the UI needs
+const buildActivities = (events) =>
+  [...events]
+    .sort((a, b) => toMinutes(a.at) - toMinutes(b.at))
+    .map((a) => ({ ...a, minutes: toMinutes(a.at), label: to12h(a.at) }))
 
 const NEWS = [
   {
@@ -98,12 +104,9 @@ const pickVoice = () => {
   return null // browser default
 }
 
-const USER_NAME = 'Oliver'
-
 const greetingFor = (d) => {
   const h = d.getHours()
-  const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
-  return `${part}, ${USER_NAME}`
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
 
 const timeSentence = (d) =>
@@ -112,21 +115,54 @@ const timeSentence = (d) =>
 const weatherSentence = (w, place) =>
   `Today's weather${place ? ` in ${place}` : ''} is ${w.condition.toLowerCase()}, with a temperature of ${w.temp} degrees Celsius and ${w.humidity} percent humidity.`
 
-const activitiesSentence = (d) => {
+const activitiesSentence = (d, activities) => {
   const mins = d.getHours() * 60 + d.getMinutes()
-  const next = ACTIVITIES.filter((a) => a.minutes > mins).slice(0, 3)
+  const next = activities.filter((a) => a.minutes > mins).slice(0, 3)
   if (!next.length) return 'You have no more activities today.'
   const list = next.map((a) => `${a.title} at ${a.label}`).join(', ')
   return `You have ${next.length} upcoming ${next.length === 1 ? 'activity' : 'activities'}: ${list}.`
 }
 
-// What the mirror says for each section
+// What the mirror says for each section. `c` holds the current data: { d, weather, place, news, reminders, activities }
 const SPEECH = {
-  home: (d, w, place) => `${greetingFor(d)}. ${timeSentence(d)} ${weatherSentence(w, place)}`,
-  weather: (d, w, place) => weatherSentence(w, place),
-  calendar: (d) => activitiesSentence(d),
-  news: (d, w, place, news) => `Here are today's headlines. ${news.map((n) => n.title).join('. ')}.`,
-  reminders: () => `Here are your reminders. ${REMINDERS.join('. ')}.`,
+  home: (c) => `${greetingFor(c.d)}. ${timeSentence(c.d)} ${weatherSentence(c.weather, c.place)}`,
+  weather: (c) => weatherSentence(c.weather, c.place),
+  calendar: (c) => activitiesSentence(c.d, c.activities),
+  news: (c) => `Here are today's headlines. ${c.news.map((n) => n.title).join('. ')}.`,
+  reminders: (c) => `Here are your reminders. ${c.reminders.join('. ')}.`,
+}
+
+// "Move gym to 7 PM" -> { query: 'gym', at: '19:00' }
+const parseMoveEvent = (text) => {
+  const m = text.match(
+    /(?:move|reschedule|change|shift|push)\s+(?:(?:the\s+)?(?:time|timing)\s+(?:of|for)\s+)?(?:the\s+|my\s+)?(.+?)\s+(?:to|for|at)\s+(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s?m\.?/i
+  )
+  if (!m) return null
+  let h = Number(m[2]) % 12
+  if (m[4].toLowerCase() === 'p') h += 12
+  return { query: m[1].trim(), at: `${String(h).padStart(2, '0')}:${m[3] || '00'}` }
+}
+
+// Ignore case and punctuation so "stand up" matches "Morning stand-up"
+const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+// "Add meeting with Sam at 3 PM" / "Schedule gym at 6:30 PM" -> { title, at: '15:00' }
+const parseAddEvent = (text) => {
+  const m = text.match(
+    /(?:add|schedule)\s+(?:to (?:my )?calendar\s+)?(?:an? )?(?:event |appointment )?(.+?)\s+at\s+(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s?m\.?/i
+  )
+  if (!m) return null
+  let h = Number(m[2]) % 12
+  if (m[4].toLowerCase() === 'p') h += 12
+  return { title: m[1].trim().replace(/[.?!]$/, ''), at: `${String(h).padStart(2, '0')}:${m[3] || '00'}` }
+}
+
+// "Add reminder call the bank" / "Remind me to buy milk" -> "call the bank" / "buy milk"
+const parseAddReminder = (text) => {
+  const m = text.match(
+    /(?:add (?:a )?reminder(?: to| that)?|set (?:a )?reminder (?:to |for )?|remind me (?:to |about )?)\s*(.+)/i
+  )
+  return m ? m[1].trim().replace(/[.?!]$/, '') : null
 }
 
 // Simple keyword matching for voice commands
@@ -153,6 +189,46 @@ export default function App() {
   const [weather, setWeather] = useState(WEATHER)
   const [place, setPlace] = useState('')
   const [news, setNews] = useState(NEWS)
+
+  // Reminders are saved in the browser so they survive a refresh
+  const [reminders, setReminders] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('reminders'))
+      if (Array.isArray(saved)) return saved
+    } catch {
+      /* ignore unreadable data */
+    }
+    return REMINDERS
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('reminders', JSON.stringify(reminders))
+    } catch {
+      /* storage unavailable */
+    }
+  }, [reminders])
+
+  // Calendar events are saved in the browser too
+  const [events, setEvents] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('events'))
+      if (Array.isArray(saved)) return saved
+    } catch {
+      /* ignore unreadable data */
+    }
+    return DEFAULT_EVENTS
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('events', JSON.stringify(events))
+    } catch {
+      /* storage unavailable */
+    }
+  }, [events])
+
+  const activities = useMemo(() => buildActivities(events), [events])
 
   // Live Kenyan headlines (falls back to sample news)
   useEffect(() => {
@@ -268,6 +344,53 @@ export default function App() {
   // Voice commands
   const handleVoiceCommand = useCallback(
     (text) => {
+      // Check "add reminder ..." first, or words like "time" would be taken as another command
+      const newReminder = parseAddReminder(text)
+      if (newReminder) {
+        const item = newReminder.charAt(0).toUpperCase() + newReminder.slice(1)
+        setReminders((r) => [item, ...r]) // newest first, so it shows in the Home card
+        setView('reminders')
+        speak(`Okay, I've added a reminder: ${item}.`)
+        return { ok: true, text: `Added: ${item}` }
+      }
+
+      // "Move gym to 7 PM" (checked before adding, since "reschedule ... at 7 PM" looks like an add)
+      const move = parseMoveEvent(text)
+      if (move) {
+        const q = norm(move.query)
+        const matches = events.filter((e) => {
+          const t = norm(e.title)
+          return t.includes(q) || q.includes(t)
+        })
+        if (matches.length !== 1) {
+          const msg = matches.length
+            ? `More than one activity matches "${move.query}". Please be more specific.`
+            : `I couldn't find "${move.query}" in your calendar.`
+          speak(msg)
+          return { ok: false, text: msg }
+        }
+        const target = matches[0]
+        setEvents((list) => list.map((e) => (e === target ? { ...e, at: move.at } : e)))
+        setView('calendar')
+        speak(`Okay, I've moved ${target.title} to ${to12h(move.at)}.`)
+        return { ok: true, text: `Moved ${target.title} to ${to12h(move.at)}` }
+      }
+
+      // "Add meeting at 3 PM" / "Schedule gym at 6:30 PM"
+      const newEvent = parseAddEvent(text)
+      if (newEvent) {
+        const title = newEvent.title.charAt(0).toUpperCase() + newEvent.title.slice(1)
+        setEvents((list) => [...list, { at: newEvent.at, title }])
+        setView('calendar')
+        const reply = `Okay, I've added ${title} at ${to12h(newEvent.at)}.`
+        speak(reply)
+        return { ok: true, text: `Added: ${title}, ${to12h(newEvent.at)}` }
+      }
+      if (/\b(add|schedule)\b.*\bat\b/i.test(text)) {
+        speak('Please include AM or PM in the time.')
+        return { ok: false, text: 'Include AM or PM, like "add meeting at 3 PM".' }
+      }
+
       const command = parseCommand(text)
       if (!command) {
         const reply = `Sorry, I didn't understand that. Try "show weather" or "what time is it?"`
@@ -281,10 +404,10 @@ export default function App() {
         return { ok: true, text: reply }
       }
       setView(command)
-      speak(SPEECH[command](d, weather, place, news))
+      speak(SPEECH[command]({ d, weather, place, news, reminders, activities }))
       return { ok: true, text: `Opening ${NAV_ITEMS.find((i) => i.id === command).label}` }
     },
-    [speak, weather, place, news]
+    [speak, weather, place, news, reminders, activities, events]
   )
 
   // Camera
@@ -299,7 +422,7 @@ export default function App() {
   }
 
   const nowMinutes = now.getHours() * 60 + now.getMinutes()
-  const upcoming = ACTIVITIES.filter((a) => a.minutes > nowMinutes)
+  const upcoming = activities.filter((a) => a.minutes > nowMinutes)
   const label = NAV_ITEMS.find((i) => i.id === view).label
   const title = view === 'weather' && place ? `${label} · ${place}` : label
 
@@ -308,11 +431,11 @@ export default function App() {
       case 'weather':
         return <Weather weather={weather} />
       case 'calendar':
-        return <Calendar activities={ACTIVITIES} nowMinutes={nowMinutes} />
+        return <Calendar activities={activities} nowMinutes={nowMinutes} />
       case 'news':
         return <News items={news} />
       case 'reminders':
-        return <Reminders items={REMINDERS} />
+        return <Reminders items={reminders} />
       default:
         return null
     }
@@ -329,7 +452,7 @@ export default function App() {
           weather={weather}
           place={place}
           upcoming={upcoming}
-          reminders={REMINDERS}
+          reminders={reminders}
           minimal={view !== 'home'}
         />
 
@@ -359,7 +482,7 @@ export default function App() {
             <button
               type="button"
               className={`btn ${speaking ? 'active' : ''}`}
-              onClick={speaking ? stopSpeaking : () => speak(SPEECH[view](new Date(), weather, place, news))}
+              onClick={speaking ? stopSpeaking : () => speak(SPEECH[view]({ d: new Date(), weather, place, news, reminders, activities }))}
               disabled={!speechSupported}
               aria-label={speaking ? 'Stop speaking' : 'Read this section aloud'}
               title={speechSupported ? (speaking ? 'Stop speaking' : 'Read aloud') : 'Speech output is not supported'}

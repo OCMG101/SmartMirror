@@ -6,7 +6,7 @@ export default function Calendar({ activities, nowMinutes }) {
       {activities.map((a, i) => {
         const state = a.minutes <= nowMinutes ? 'past' : i === nextIndex ? 'next' : ''
         return (
-          <li key={a.at} className={state}>
+          <li key={`${a.at}-${i}`} className={state}>
             <span className="time">{a.label}</span>
             <span>{a.title}</span>
           </li>

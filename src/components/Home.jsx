@@ -49,8 +49,8 @@ export default function Home({ now, greeting, weather, place, upcoming, reminder
             </h3>
             {upcoming.length ? (
               <ul className="list">
-                {upcoming.slice(0, 3).map((a) => (
-                  <li key={a.at}>
+                {upcoming.slice(0, 3).map((a, i) => (
+                  <li key={`${a.at}-${i}`}>
                     <span>{a.title}</span>
                     <span className="time">{a.label}</span>
                   </li>
