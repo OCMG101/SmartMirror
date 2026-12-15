@@ -1,6 +1,8 @@
 :root {
   --gold: #d4af37;
   --blue: #7cc4ff;
+  --green: #6fdc8c;
+  --amber: #ffb74d;
   --muted: rgba(255, 255, 255, 0.7);
   --glass: rgba(14, 14, 18, 0.55);
   --glass-border: rgba(255, 255, 255, 0.12);
@@ -50,7 +52,7 @@ button {
 }
 
 .accent {
-  color: var(--gold);
+  color: var(--amber);
 }
 
 /* ---------- Camera ---------- */
@@ -162,6 +164,16 @@ button {
   align-self: end;
 }
 
+.bl,
+.br {
+  border-top: 2px solid rgba(111, 220, 140, 0.55);
+}
+
+.corner.bl h3,
+.corner.br h3 {
+  color: var(--green);
+}
+
 /* ---------- Corner widgets ---------- */
 
 .greeting {
@@ -209,6 +221,23 @@ button {
   gap: 6px;
   margin-top: 6px;
   font-size: 0.85rem;
+}
+
+.humidity svg,
+.stats svg {
+  color: var(--blue);
+}
+
+.place {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-bottom: 8px;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
 }
 
 .corner h3 {
@@ -311,11 +340,11 @@ button {
 }
 
 .schedule li.next {
-  color: var(--gold);
+  color: var(--green);
 }
 
 .schedule li.next .time {
-  color: var(--gold);
+  color: var(--green);
 }
 
 .news li {
@@ -351,7 +380,7 @@ button {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--gold);
+  background: var(--green);
   transform: translateY(-50%);
 }
 

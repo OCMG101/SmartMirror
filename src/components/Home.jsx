@@ -1,8 +1,8 @@
-import { Sun, Droplets, CalendarDays, Bell } from 'lucide-react'
+import { Sun, Droplets, CalendarDays, Bell, MapPin } from 'lucide-react'
 
 // Home dashboard: four corner widgets around the camera feed.
 // With `minimal`, only the greeting/clock stays visible (used while a section panel is open).
-export default function Home({ now, greeting, weather, upcoming, reminders, minimal }) {
+export default function Home({ now, greeting, weather, place, upcoming, reminders, minimal }) {
   const time = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   const seconds = String(now.getSeconds()).padStart(2, '0')
   const date = now.toLocaleDateString('en-GB', {
@@ -26,6 +26,11 @@ export default function Home({ now, greeting, weather, upcoming, reminders, mini
       {!minimal && (
         <>
           <section className="glass corner tr">
+            {place && (
+              <p className="place">
+                <MapPin size={13} aria-hidden="true" /> {place}
+              </p>
+            )}
             <div className="wx">
               <Sun size={34} className="accent" aria-hidden="true" />
               <div>

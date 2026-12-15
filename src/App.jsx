@@ -79,9 +79,31 @@ const REMINDERS = [
 
 const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
 
+// Female English voices, best-sounding first. Availability depends on browser and OS:
+// Edge has the "Natural" online voices, Chrome has the Google ones, macOS/iOS have Samantha, Ava, etc.
+const VOICE_PREFERENCES = [
+  /(aria|jenny|sonia|libby|emma|ava|michelle|ana).*natural/i,
+  /(ava|allison|susan|zoe|samantha|serena|karen|moira|tessa).*(premium|enhanced)/i,
+  /google uk english female/i,
+  /samantha|serena|karen|moira|tessa|zira|hazel/i,
+  /female/i,
+]
+
+const pickVoice = () => {
+  const voices = window.speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang))
+  for (const pattern of VOICE_PREFERENCES) {
+    const match = voices.find((v) => pattern.test(v.name))
+    if (match) return match
+  }
+  return null // browser default
+}
+
+const USER_NAME = 'Oliver'
+
 const greetingFor = (d) => {
   const h = d.getHours()
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+  const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+  return `${part}, ${USER_NAME}`
 }
 
 const timeSentence = (d) =>
@@ -204,8 +226,14 @@ export default function App() {
     synth.cancel()
     const id = ++utteranceId.current
     const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'en-US'
-    utterance.rate = 0.95
+    const voice = pickVoice()
+    if (voice) {
+      utterance.voice = voice
+      utterance.lang = voice.lang
+    } else {
+      utterance.lang = 'en-US'
+    }
+    utterance.rate = 0.93 // slightly slower sounds more natural
     utterance.onstart = () => id === utteranceId.current && setSpeaking(true)
     const done = () => id === utteranceId.current && setSpeaking(false)
     utterance.onend = done
@@ -231,6 +259,11 @@ export default function App() {
   }, [speak])
 
   useEffect(() => stopSpeaking, [stopSpeaking])
+
+  // Chrome loads its voice list lazily; asking early makes sure it is ready when we speak
+  useEffect(() => {
+    if (speechSupported) window.speechSynthesis.getVoices()
+  }, [])
 
   // Voice commands
   const handleVoiceCommand = useCallback(
@@ -294,6 +327,7 @@ export default function App() {
           now={now}
           greeting={greetingFor(now)}
           weather={weather}
+          place={place}
           upcoming={upcoming}
           reminders={REMINDERS}
           minimal={view !== 'home'}
