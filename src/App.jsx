@@ -104,10 +104,16 @@ const pickVoice = () => {
   return null // browser default
 }
 
+const USER_NAME = 'Oliver'
+
 const greetingFor = (d) => {
   const h = d.getHours()
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+  const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+  return `${part}, ${USER_NAME}`
 }
+
+const dateSentence = (d) =>
+  `Today is ${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.`
 
 const timeSentence = (d) =>
   `The time is ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`
@@ -125,7 +131,8 @@ const activitiesSentence = (d, activities) => {
 
 // What the mirror says for each section. `c` holds the current data: { d, weather, place, news, reminders, activities }
 const SPEECH = {
-  home: (c) => `${greetingFor(c.d)}. ${timeSentence(c.d)} ${weatherSentence(c.weather, c.place)}`,
+  home: (c) =>
+    `${greetingFor(c.d)}. ${dateSentence(c.d)} ${timeSentence(c.d)} ${weatherSentence(c.weather, c.place)}`,
   weather: (c) => weatherSentence(c.weather, c.place),
   calendar: (c) => activitiesSentence(c.d, c.activities),
   news: (c) => `Here are today's headlines. ${c.news.map((n) => n.title).join('. ')}.`,
@@ -328,7 +335,7 @@ export default function App() {
   useEffect(() => {
     const greet = () => {
       const d = new Date()
-      speak(`${greetingFor(d)}. ${timeSentence(d)}`)
+      speak(`${greetingFor(d)}. ${dateSentence(d)} ${timeSentence(d)}`)
     }
     window.addEventListener('pointerdown', greet, { once: true })
     return () => window.removeEventListener('pointerdown', greet)
